@@ -1,0 +1,7 @@
+{
+  "bundle": "t003_overflow_split",
+  "source_file": "overflow.sas",
+  "source_blob_sha": "067ae1e78e1b0d6c63669cee49521873c414d349",
+  "source_commit": "21da5f02ce9cec6e54d2c73e99c66f752f377867",
+  "notes": "%overflow splitting a 580-char COVAL into 200-char pieces; script unchanged, autoexec supplies a small db.acm_labs stand-in for the project's db library."
+}

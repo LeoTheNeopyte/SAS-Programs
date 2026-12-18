@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_iso8601_date_parts",
+  "source_file": "ISO8601/iso8601.sas",
+  "source_blob_sha": "a8a74a39670e32130946aba7c4f8d571c79d1376",
+  "source_commit": "21da5f02ce9cec6e54d2c73e99c66f752f377867",
+  "notes": "Parses a partially unknown ISO 8601 date string (un-unk-2019) into DD/MM/YY and ISODATE; script unchanged."
+}
