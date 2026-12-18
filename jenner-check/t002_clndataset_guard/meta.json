@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_clndataset_guard",
+  "source_file": "CLNDATASET/dropcol.sas",
+  "source_blob_sha": "042b63a3ecc70ff16d43b5c4aefad6f9f15c4f84",
+  "source_commit": "21da5f02ce9cec6e54d2c73e99c66f752f377867",
+  "notes": "Calls %clndataset with an empty output name to exercise the argument guard; script unchanged."
+}

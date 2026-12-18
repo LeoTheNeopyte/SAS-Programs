@@ -1,0 +1,63 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3
+4
+5          data test;
+6          	temp = "un-unk-2019";
+7
+8          	if temp ne "" then do;
+9          		*** Get the Day, Month, and Year when dates are ceparated by "-" ***;
+10         		if index(temp, "-") > 0 then do;
+11         			if length(temp) = 11 then do;
+12         				DD = scan(temp, 1, "-");
+13         				MM = scan(temp, 2, "-");
+14         				YY = scan(temp, 3, "-");
+15         			end;
+16         			else if length(temp) = 8 then do;
+17         				MM = scan(temp, 1, "-");
+18         				YY = scan(temp, 2, "-");
+19         			end;
+20         			else if length(temp) = 5 then do;
+21         				YY = strip(tranwrd(temp, "-", ""));
+22         			end;
+23         			else if length(temp) = 4 then YY = temp;
+24         			else put "WARNING unknown address format temp=";
+25         		end;
+26         		if index(temp, "/") > 0 or index(temp,"\") > 0 then do;
+27         			if index(temp,"\") > 0 then temp2 = tranwrd(temp, "\", "/");
+28         			if length(temp2) = 11 then do;
+29         				DD = scan(temp2, 1, "/");
+30         				MM = scan(temp2, 3, "/");
+31         			end;
+32         			else if length(temp2) = 8 then do;
+33         				MM = scan(temp2, 1, "/");
+34         				YY = scan(temp2, 2, "/");
+35         			end;
+36         			else if length(temp2) = 5 then do;
+37         				YY = strip(tranwrd(temp2, "/", ""));
+38         			end;
+39         			else if length(temp2) = 4 then YY = temp;
+40         			else put "WARNING unknown address format temp=";
+41         		end;
+42         		if upcase(YY) not in: ("U") then do;
+43         			if upcase(MM) not in: ("U") then do;
+44         				if upcase(DD) not in: ("U") then do;
+45         					ISODATE = catx("-", YY, MM, DD);
+46         				end;
+47         				else ISODATE = catx("-", YY, MM);
+48         			end;
+49         			else ISODATE = strip(YY);
+50         		end;
+51         		else put "WARNING Missing year, check data temp=";
+52         	end;
+53         run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      9:64
+
+NOTE: The data set WORK.TEST has 1 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

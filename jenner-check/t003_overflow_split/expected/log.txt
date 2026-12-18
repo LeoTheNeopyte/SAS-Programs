@@ -1,0 +1,331 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2          /* stand-in for the project's db library: a small work-backed dataset with one long character column */
+3          libname db "%sysfunc(pathname(work))";
+NOTE: Libref DB refers to the same physical library as WORK.
+NOTE: Libref DB was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_ab53dd9df1e24a8db76321ff5440c784/work/a87c661a-970f-4a92-848a-5c66858ae151
+4          data db.acm_labs;
+5            length USUBJID $8 COVAL $580;
+6            USUBJID="S001"; COVAL=catx(" ", repeat("alpha beta gamma delta ", 12), "end"); output;
+7            USUBJID="S002"; COVAL="short value"; output;
+8          run;
+
+NOTE: The data set DB.ACM_LABS has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+9
+10         /******************************************************************************************************************
+11         Program Name    : Overflow.sas
+12         Purpose         : Separates strings into 200 length without cutting words per CDISC guidance
+13         Programmer      : LGomez
+14         Date            : 02NOV2020
+15         Comments        :
+16              Program expands variables with length of more than 200 into muliple variables of 200.
+17              Follows SDTMIG standad for variable namening (section 4.1.2.9, pg 38, version 3.2).
+18
+19              Parameters:
+20               dset - Input dataset.
+21              Info and rules:
+22               - dset: Default to WORK directory if no library specified.
+23               - reanames original variable with a sufix of X.
+24                    -The first variable will receive the original name, while the rest of the variables
+25                     will have a suffix of 1-N.
+26                     EX:  COVALX, COVAL, COVAL1, COVAL2, ... ,COVALn
+27               - Generates warning if input dataset does not exist or if no variables with more than 200 found.
+28              Output:
+29               - Same as input dataset with a underscore as suffix.
+30
+31              WILL BREAK IF:
+32              - Any finction is added as input (i.e rename, where, keep, etc);
+33                 EX: %overflow(db.ae(rename = (Subject_id = SUBJID)));
+34
+35             Future Plans:
+36              traverse through directory
+37         ******************************************************************************************************************/
+38
+39         %macro overflow(dset);
+40         *************************************************************************************
+41             Prevents input from breaking macro and gives warning if dataset does not exist
+42             Formats data as follows:
+43             Input = DB.ae -> db.ae
+44         *************************************************************************************;
+45         %if %index("&dset", .) > 0 %then %do;
+46             %let lib  = %lowcase(%scan(&dset, 1));
+47             %let data = %lowcase(%scan(&dset, 2));
+48         %end;
+49         %else %do;
+50             %let lib  = work;
+51             %let data = %lowcase(%scan(&dset, 1));
+52         %end;
+53         %if %sysfunc(exist(&lib..&data.)) = 0 %then %put WARNING (AC): DATASET &dset DOES NOT EXIST;
+54         %else %do;
+55         data tempmacroset;
+56             set &dset;
+57         run;
+58
+59         /*data tempmacroset;*/
+60         /*    set db.acm_labs;*/
+61         /*run; */
+62         *************************************************************************************
+63             Resizes variable lengnths of > 200 but Content <200 into a dataset
+64             call "fixlen"
+65                 ex:   COVAL = "Hello" (length = 600)  ->  COVAL = "Hello" (length = 5)
+66         *************************************************************************************;
+67         option spool;
+68         proc sql;
+69             create table tempmacrovar as
+70             select name
+71             from dictionary.columns
+72             where upcase(libname) ="WORK" & upcase(memname) ="TEMPMACROSET" & LENGTH > 200;
+73         quit;
+74
+75         *** check if tempmacrovar is empty dataset ***;
+76         data _null_;
+77             call symputx('obscnt',0);
+78             set tempmacrovar;
+79             call symputx('obscnt',_n_);
+80             stop;
+81         run;
+82
+83         %if &obscnt. ne 0 %then %do;
+84             data _null_;
+85                 call execute('proc sql noprint; select ');
+86                     do until(done);
+87                       set tempmacrovar end=done;
+88                       call execute('max(length(' !! strip(name) !! '))');
+89                       if not done then call execute(',');
+90                     end;
+91                 call execute(' into ');
+92                     do until (done1);
+93                       set tempmacrovar end=done1;
+94                       call execute(':' !! strip(name));
+95                       if not done1 then call execute(',');
+96                     end;
+97                 call execute("from tempmacroset; quit;");
+98                 stop;
+99             run;
+100
+101            data _null_;
+102                call execute("data fixlen; set tempmacroset (rename=(");
+103                do until (done);
+104                  set tempmacrovar end=done;
+105                  call execute(strip(name) !! '=_' !! strip(name) !! ' ');
+106                end;
+107                call execute(')); length ');
+108                do until (done2);
+109                  set tempmacrovar end=done2;
+110                  call execute(strip(name) !! ' $&' !! strip(name) !! '. ');
+111                end;
+112                call execute(';');
+113                do until (done3);
+114                  set tempmacrovar end=done3;
+115                  call execute(strip(name) !! '=_' !! strip(name) !! ';');
+116                end;
+117                call execute('drop ');
+118                do until (done4);
+119                  set tempmacrovar end=done4;
+120                  call execute('_' !! strip(name) !! ' ');
+121                end;
+122                call execute('; run;');
+123                stop;
+124            run;
+125        %end;
+126        option nospool;
+127        *************************************************************************************
+128            Varname1-n: list the variable names
+129            len1-n    : Number of variables needed to expand (i.e length=600 len=3)
+130            totlen1-n : Total length of variable
+131            vlistn    : Number of variables with > 200
+132        *************************************************************************************;
+133        proc sql noprint;
+134            select NAME, floor(length/200), length
+135            into :varname0 - :varname99,
+136                 :len0 - :len99,
+137                 :totlen0 - :totlen99
+138            from dictionary.columns
+139            where upcase(libname) ="WORK" & upcase(memname) ="FIXLEN" & LENGTH > 200;
+140            %let vlistn = %eval(&sqlobs - 1);
+141            %let obsn = &sqlobs;
+142        quit;
+143        /*%put &vlistn;*/
+144        /*%put &varname0;*/
+145        /*%put &varname1;*/
+146        /*%put &totlen0;*/
+147        /*%put &totlen1;*/
+148        /*%put &len0;/
+149        /*%put &len1;*/
+150
+151        *************************************************************************************
+152            Expands variable into multiptle 200 char variables, followed
+153            by a Nth Suffic.
+154                EX: if variable "COVAL" has length of 580 then data will be
+155                    presented as follows:
+156          |-----------------------------------------------------------------------------|
+157          |  COVAL1 (From 1 - 200) | COVAL2 (From 200 - 400) |  COVAL3 (From 400 - 600) |
+158          |-----------------------------------------------------------------------------|
+159        *************************************************************************************;
+160        %macro dothis;
+161        data _&data (drop = m_x m_left m_leftN m_right m_rightN m_head m_leng);
+162          set tempmacroset;
+163
+164          %do i = 0 %to &vlistn.;
+165            rename &&varname&i.. = &&varname&i..X  &&varname&i..0 = &&varname&i..;
+166            m_leng = ifn(missing(&&varname&i..), ., length(&&varname&i..));
+167            m_x = 1;
+168            m_left = 1;
+169            m_right = 200;
+170            m_head = 200;
+171
+172            array newvars&i. $200 &&varname&i..0 - &&varname&i.&&len&i.;
+173
+174            do over newvars&i.;
+175                *** Determine left and right nodes ***;
+176                if m_head >= m_leng then do; *** if Node is at the end of string ***;
+177                    if m_left < m_leng then m_leftN = findc(substr(strip(&&varname&i.), m_left), ' ', "bi");*** Find first space from m_left ***;
+178                    m_rightN = m_leng;
+179                end;
+180                else do;
+181                    m_leftN = findc(substr(&&varname&i., m_left, 201), ' ', "bi");
+182                    m_rightN = m_head + findc(substr(&&varname&i., m_head+1), ' ', "i");
+183                end;
+184                if m_x = 1 & ~missing(&&varname&i.) then do;
+185                    if m_leftN = 0 then do; *** in case the first word is bigger than 200 ***;
+186                        newvars&i.[m_x] = substr(&&varname&i., m_left, 200);
+187                        m_left = m_leftN + 201;
+188                    end;
+189                    else if m_leng <= 200 then do;  *** in case the length variable is less than 200 ***;
+190                        newvars0[m_x] = substr(&&varname&i., m_left);
+191                        m_left = 200;
+192                    end;
+193                    else do;
+194                        newvars&i.[m_x] = substr(&&varname&i., m_left, m_leftN);
+195                        m_left = m_left + m_leftN;
+196                    end;
+197                    m_right = m_left + 200;
+198                    m_head = m_right;
+199                end;
+200                else if m_rightN = m_leng and ~missing(&&varname&i.) then do;
+201                    newvars&i.[m_x] = substr(&&varname&i., m_left);
+202                    m_rightN = m_rightN + 1;
+203                    m_leftN = m_head;
+204                    m_left = m_head;
+205                end;
+206                else if m_leftN < m_head and ~missing(&&varname&i.) then do;
+207                    if m_leftN = 0 then newvars&i.[m_x] = substr(&&varname&i., m_left, 200);
+208                    else newvars&i.[m_x] = substr(&&varname&i., m_left, m_leftN);
+209                    m_left = m_left + m_leftN;
+210                    m_right = m_left + 200;
+211                    m_head = m_right;
+212                end;
+213                m_x + 1;
+214            end;
+215          %end;
+216        run;
+217        %mend dothis;
+218        *** check for empty/no variables over 200 ***;
+219        %if &obsn. eq 0 %then %do;
+220            %put /------------------------------------------------------------------------------------\;
+221            %put ;
+222            %put ;
+223            %put  WARNING: DATASET &data HAS NO VARIABLES WITH OVER 200 CHARACTERS;
+224            %put ;
+225            %put ;
+226            %put \------------------------------------------------------------------------------------/;
+227        %end;
+228        %else %do;
+229            %dothis;
+230        %end;
+231
+232        /**** removes temporary datasets ***;*/
+233        /*proc datasets nolist lib=work;*/
+234        /*  delete tempmacroset tempmacrovar;*/
+235        /*quit;*/
+236
+237        %end;
+238        %mend overflow;
+239
+240        %overflow(db.acm_labs);
+
+NOTE: There were 2 observations read from the data set DB.ACM_LABS.
+NOTE: The data set WORK.TEMPMACROSET has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Table WORK.TEMPMACROVAR created, with 1 rows and 1 columns.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.04 seconds
+      cpu time            0.04 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+1         +proc sql noprint; select
+2         +max(length(COVAL))
+3         + into
+4         +:COVAL
+5         +from tempmacroset; quit;
+
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+1         +data fixlen; set tempmacroset (rename=(
+2         +COVAL=_COVAL
+3         +)); length
+4         +COVAL $     302
+5         +;
+6         +COVAL=_COVAL;
+7         +drop
+8         +_COVAL
+9         +; run;
+
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: There were 1 observations read from the data set WORK.TEMPMACROVAR.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK.TEMPMACROSET.
+NOTE: The data set WORK.FIXLEN has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK.TEMPMACROSET.
+NOTE: The data set WORK._ACM_LABS has 2 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+

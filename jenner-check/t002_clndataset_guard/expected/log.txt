@@ -1,0 +1,45 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          *** prevents the macro from printing to the log ***;
+4          options Mprint nomlogic;
+5          %macro Clndataset( DATA_IN, DATA_OUT, NODROP= );
+6
+7          	********************************************************************
+8          		Warnings if not minimum requirements met
+9          	*******************************************************************;
+10         	%if "&DATA_IN" = "&DATA_OUT" %then %do;
+11         		%put 'WARN''ING(AC): DATA INPUT AND OUTPUT CANNOT BE THE SAME';
+12         		%put 'MACRO TERMINATING...';
+13         		%goto EXIT;
+14         	%end;
+15
+16         	%if &DATA_OUT = %then %do;
+17         		%put 'WARN''ING(AC): OUTPUT NAME NOT SPECIFIED';
+18         		%put 'MACRO TERMINATING...';
+19         		%goto EXIT;
+20         	%end;
+21
+22
+23
+24
+25         %EXIT:
+26         %mend Clndataset;
+27
+28
+29         data test;
+30         	var = 1;
+31
+32         	%clndataset(test, );
+33
+34         run;
+MPRINT(CLNDATASET):   ******************************************************************** Warnings if not minimum requirements met *******************************************************************;
+'WARN''ING(AC): OUTPUT NAME NOT SPECIFIED'
+'MACRO TERMINATING...'
+
+NOTE: The data set WORK.TEST has 1 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
